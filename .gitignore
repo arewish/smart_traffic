@@ -1,0 +1,10 @@
+# Exclude OS temporary files
+.DS_Store
+Thumbs.db
+
+# Exclude IDE or local tool configs
+.vscode/
+.idea/
+
+# (Optional) If you have sensitive passwords or local keys in separate files
+config/secret.php
