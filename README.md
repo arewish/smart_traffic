@@ -97,7 +97,7 @@ smart_traffic/
 2. **Launch Web Dashboard:** Open `http://localhost/smart_traffic/index.php` in your browser.
 3. **Run OpenCV Vision Processing:**
    ```cmd
-   python python/traffic_camera.py
+   python C:\laragon\www\smart_traffic\python\traffic_camera.py
    ```
 4. **Flash Hardware Firmware:** Upload `firmware/fyp.ino` to your ESP32 board using Arduino IDE after updating your local server IP address and Wi-Fi network credentials.
 
