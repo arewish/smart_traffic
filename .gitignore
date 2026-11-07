@@ -1,10 +1,139 @@
-# Exclude OS temporary files
-.DS_Store
-Thumbs.db
+# ==========================================
+# 1. SECURITY & SENSITIVE CREDENTIALS (CRITICAL)
+# ==========================================
+# Exclude local environment files containing secret keys or DB credentials
+.env
+.env.local
+.env.*.local
+*.env
 
-# Exclude IDE or local tool configs
-.vscode/
+# Exclude local secret config files (if separated from db.php)
+config/secrets.php
+config/config.local.php
+
+# Exclude private SSL certificates & SSH keys
+*.pem
+*.key
+*.crt
+*.pub
+
+# ==========================================
+# 2. PYTHON / OPENCV IGNORABLE FILES
+# ==========================================
+# Byte-compiled / optimized Python files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments (pip, venv, conda)
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.venv/
+
+# PyInstaller / Executable outputs
+*.manifest
+*.spec
+
+# Jupyter / OpenCV temporary outputs
+.ipynb_checkpoints
+*.log
+
+# ==========================================
+# 3. PHP / LARAGON / COMPOSER IGNORES
+# ==========================================
+# Vendor directory (if using Composer packages later)
+/vendor/
+
+# Local server logs & session temporary files
+*.log
+/logs/
+/tmp/
+/temp/
+sess_*
+
+# Database dumps / SQL exports (prevents committing live DB files)
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+
+# ==========================================
+# 4. HARDWARE / ESP32 / ARDUINO IDE IGNORES
+# ==========================================
+# Arduino IDE build directory & outputs
+applet/
+build/
+*.hex
+*.elf
+*.bin
+
+# PlatformIO build artifacts & local library dependencies
+.pio/
+.pioenvs/
+.piolibdeps/
+.clang_complete
+.gcc-flags.json
+
+# ==========================================
+# 5. IDE & CODE EDITORS (LOCAL USER CONFIGS)
+# ==========================================
+# Visual Studio Code settings (workspace specific)
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# JetBrains / PhpStorm / PyCharm
 .idea/
+*.iws
+*.iml
+*.ipr
 
-# (Optional) If you have sensitive passwords or local keys in separate files
-config/secret.php
+# Sublime Text
+*.sublime-workspace
+*.sublime-project
+
+# ==========================================
+# 6. OPERATING SYSTEM TEMPORARY FILES
+# ==========================================
+# Windows OS temporary files
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.stackdump
+
+# macOS system files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
