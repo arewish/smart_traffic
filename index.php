@@ -18,13 +18,21 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Secure Smart Traffic Dashboard</title>
+    <!-- Include Chart.js for real-time traffic density trends -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         body { background-color: #0f172a; color: #f8fafc; padding: 20px; }
+        
         header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #334155; padding-bottom: 15px; }
         header h1 { color: #38bdf8; font-size: 1.8rem; }
         .user-info { text-align: right; font-size: 0.9rem; color: #94a3b8; }
         .user-info a { color: #ef4444; text-decoration: none; margin-left: 10px; font-weight: bold; }
+
+        /* Telemetry & Heartbeat Badges */
+        .telemetry-bar { display: flex; gap: 10px; margin-top: 5px; }
+        .badge-telemetry { font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; font-weight: bold; background: #1e293b; border: 1px solid #334155; }
+        .badge-online { color: #34d399; border-color: #059669; }
 
         /* Mode Controls Banner */
         .mode-container { background: #1e293b; border: 1px solid #334155; padding: 12px 20px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
@@ -43,35 +51,39 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         .btn-dismiss-alert:hover { background: #dc2626; }
         @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
 
-        .container { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
-        
-        .junction-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
-        .card { background: #1e293b; border-radius: 10px; padding: 15px; text-align: center; border: 1px solid #334155; }
-        .card h3 { color: #f1f5f9; margin-bottom: 10px; }
-        
-        .traffic-light { background: #000; width: 70px; height: 180px; margin: 10px auto; border-radius: 15px; display: flex; flex-direction: column; justify-content: space-around; align-items: center; padding: 10px; border: 2px solid #475569; }
-        .bulb { width: 40px; height: 40px; border-radius: 50%; background-color: #333; transition: background-color 0.4s ease, box-shadow 0.4s ease; }
-        
-        .bulb.red.active { background-color: #ef4444; box-shadow: 0 0 15px #ef4444; }
-        .bulb.yellow.active { background-color: #eab308; box-shadow: 0 0 15px #eab308; }
-        .bulb.green.active { background-color: #22c55e; box-shadow: 0 0 15px #22c55e; }
+        /* 2x2 Balanced Grid Layout */
+        .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1400px; margin: 0 auto; }
+        .panel-card { background: #1e293b; border-radius: 10px; padding: 18px; border: 1px solid #334155; display: flex; flex-direction: column; }
+        .panel-card h3 { color: #38bdf8; margin-bottom: 12px; font-size: 1.1rem; }
 
-        .badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; margin-top: 5px; }
+        /* Traffic Light & Junction Styling */
+        .junction-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; flex-grow: 1; }
+        .card-junction { background: #0f172a; border-radius: 8px; padding: 10px; text-align: center; border: 1px solid #334155; }
+        .card-junction h4 { color: #f1f5f9; font-size: 0.95rem; margin-bottom: 8px; }
+        
+        .traffic-light { background: #000; width: 55px; height: 140px; margin: 5px auto; border-radius: 12px; display: flex; flex-direction: column; justify-content: space-around; align-items: center; padding: 6px; border: 2px solid #475569; }
+        .bulb { width: 32px; height: 32px; border-radius: 50%; background-color: #151c2c; transition: background-color 0.4s ease, box-shadow 0.4s ease; }
+        
+        .bulb.red.active { background-color: #ef4444; box-shadow: 0 0 18px #ef4444; }
+        .bulb.yellow.active { background-color: #eab308; box-shadow: 0 0 18px #eab308; }
+        .bulb.green.active { background-color: #22c55e; box-shadow: 0 0 18px #22c55e; }
+
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: bold; margin-top: 4px; }
         .badge-low { background-color: #065f46; color: #34d399; }
         .badge-medium { background-color: #854d0e; color: #fde047; }
         .badge-high { background-color: #991b1b; color: #fca5a5; }
 
-        .controls { margin-top: 12px; display: flex; justify-content: center; gap: 5px; }
-        .btn-override { padding: 4px 8px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 0.75rem; }
+        .controls { margin-top: 8px; display: flex; justify-content: center; gap: 4px; }
+        .btn-override { padding: 3px 6px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 0.7rem; }
         .btn-red { background: #7f1d1d; color: #fca5a5; }
         .btn-yellow { background: #713f12; color: #fde047; }
         .btn-green { background: #14532d; color: #86efac; }
         .btn-override:hover { opacity: 0.8; }
         .btn-override:disabled { opacity: 0.3; cursor: not-allowed; }
 
-        .logs-section { background: #1e293b; border-radius: 10px; padding: 15px; border: 1px solid #334155; }
-        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-        th, td { padding: 8px; text-align: left; border-bottom: 1px solid #334155; }
+        /* Security Audit Logs Styling */
+        table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #334155; }
         th { color: #94a3b8; font-weight: 600; }
         tr.alert-row { background-color: #451a1a; color: #fca5a5; font-weight: bold; }
         tr:hover { background-color: #334155; }
@@ -82,10 +94,16 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
     <header>
         <div>
             <h1>🚦 Secure Smart Traffic Control Center</h1>
-            <p style="color: #94a3b8; font-size: 0.85rem;">Real-time Monitoring & Security Event Logging</p>
+            <div class="telemetry-bar">
+                <span class="badge-telemetry badge-online">🟢 ESP32 Node: ONLINE</span>
+                <span class="badge-telemetry badge-online">🟢 Vision Stream: ACTIVE @ 5000</span>
+            </div>
         </div>
         <div class="user-info">
-            Logged in as: <strong><?= htmlspecialchars($displayName) ?></strong> (<?= htmlspecialchars($roleName) ?>)
+            Logged in as: <strong><?= htmlspecialchars($displayName) ?></strong> 
+            <span style="background: #38bdf8; color: #0f172a; padding: 2px 6px; border-radius: 4px; font-weight: bold; font-size: 0.75rem; margin-left: 4px;">
+                <?= htmlspecialchars($roleName) ?>
+            </span>
             <a href="logout.php">Logout</a>
         </div>
     </header>
@@ -117,34 +135,37 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         <?php endif; ?>
     </div>
 
-    <div class="container">
-        <div>
-            <!-- Live Camera Feed Stream -->
-            <div class="card" style="margin-bottom: 20px; padding: 15px; text-align: center;">
-                <h3 style="color: #38bdf8; margin-bottom: 10px;">📷 Live OpenCV Camera Feed</h3>
-                <div style="width: 100%; max-width: 640px; margin: 0 auto; overflow: hidden; border-radius: 8px; border: 2px solid #334155;">
-                    <img src="http://127.0.0.1:5000/video_feed" 
-                         alt="Live Camera Stream Disconnected" 
-                         style="width: 100%; height: auto; display: block;"
-                         onerror="this.onerror=null; this.src='https://via.placeholder.com/640x480/1e293b/ef4444?text=Camera+Feed+Offline';">
-                </div>
+    <!-- 2x2 Balanced Grid Layout Container -->
+    <div class="dashboard-grid">
+        
+        <!-- Top-Left: Live Camera Feed Stream -->
+        <div class="panel-card">
+            <h3>📷 Live OpenCV Camera Feed</h3>
+            <div style="width: 100%; height: 100%; min-height: 260px; overflow: hidden; border-radius: 8px; border: 2px solid #334155; background: #000; display: flex; align-items: center; justify-content: center;">
+                <img src="http://127.0.0.1:5000/video_feed" 
+                     alt="Live Camera Stream Disconnected" 
+                     style="width: 100%; height: auto; max-height: 280px; object-fit: contain; display: block;"
+                     onerror="this.onerror=null; this.src='https://via.placeholder.com/640x480/1e293b/ef4444?text=Camera+Feed+Offline';">
             </div>
+        </div>
 
-            <h2 style="margin-bottom: 15px; font-size: 1.2rem; color: #cbd5e1;">Live Junction Status</h2>
+        <!-- Top-Right: Live Junction Status & Signal Light Visualizers -->
+        <div class="panel-card">
+            <h3>🚦 Live Junction Status</h3>
             <div class="junction-grid" id="trafficGrid"></div>
         </div>
 
-        <!-- Security Audit Logs Section with Live Search & Filter Bar -->
-        <div class="logs-section">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-                <h3 style="color: #38bdf8; margin: 0;">🛡️ Security Audit Logs</h3>
+        <!-- Bottom-Left: Security Audit Logs with Search & Filter -->
+        <div class="panel-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 6px;">
+                <h3 style="margin: 0;">🛡️ Security Audit Logs</h3>
                 
                 <div style="display: flex; gap: 6px;">
                     <input type="text" id="logSearchInput" onkeyup="filterLogs()" placeholder="🔍 Search event, user..." 
-                           style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-size: 0.8rem; width: 140px;">
+                           style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-size: 0.78rem; width: 130px;">
                     
                     <select id="logTypeFilter" onchange="filterLogs()" 
-                            style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 6px; font-size: 0.8rem;">
+                            style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 6px; font-size: 0.78rem;">
                         <option value="ALL">All Events</option>
                         <option value="ALERT">Alerts Only</option>
                         <option value="LOGIN">Logins</option>
@@ -153,17 +174,28 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 </div>
             </div>
 
-            <table>
-                <thead>
-                    <tr>
-                        <th>Time</th>
-                        <th>Event</th>
-                        <th>User</th>
-                    </tr>
-                </thead>
-                <tbody id="logsTableBody"></tbody>
-            </table>
+            <div style="max-height: 200px; overflow-y: auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Event</th>
+                            <th>User</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logsTableBody"></tbody>
+                </table>
+            </div>
         </div>
+
+        <!-- Bottom-Right: Real-time Traffic Density Analytics Chart -->
+        <div class="panel-card">
+            <h3>📊 Real-Time Density Analytics</h3>
+            <div style="position: relative; height: 200px; width: 100%;">
+                <canvas id="trafficDensityChart"></canvas>
+            </div>
+        </div>
+
     </div>
 
     <script>
@@ -171,7 +203,69 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         let isMaintenanceActive = false;
         let countdownValue = 0;
         let isAlertAcknowledged = false;
-        let rawLogsCache = []; // Global cache for instant real-time filtering
+        let rawLogsCache = [];
+
+        // Chart.js Setup for Density Trends
+        let densityChart;
+        const maxChartDataPoints = 10;
+        const chartLabels = [];
+        const dataRoadA = [], dataRoadB = [], dataRoadC = [];
+
+        function initChart() {
+            const ctx = document.getElementById('trafficDensityChart').getContext('2d');
+            densityChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: chartLabels,
+                    datasets: [
+                        { label: 'Road A', data: dataRoadA, borderColor: '#ef4444', tension: 0.3, borderWidth: 2 },
+                        { label: 'Road B', data: dataRoadB, borderColor: '#eab308', tension: 0.3, borderWidth: 2 },
+                        { label: 'Road C', data: dataRoadC, borderColor: '#22c55e', tension: 0.3, borderWidth: 2 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            min: 0, max: 3,
+                            ticks: {
+                                stepSize: 1,
+                                callback: val => ['NONE', 'LOW', 'MEDIUM', 'HIGH'][val] || ''
+                            },
+                            grid: { color: '#334155' }
+                        },
+                        x: { grid: { color: '#334155' } }
+                    },
+                    plugins: { legend: { labels: { color: '#94a3b8', font: { size: 10 } } } }
+                }
+            });
+        }
+
+        function updateChart(traffic) {
+            if (!densityChart) return;
+            const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            
+            const densityMap = { 'LOW': 1, 'MEDIUM': 2, 'HIGH': 3 };
+
+            traffic.forEach(road => {
+                const val = densityMap[road.congestion_level] || 1;
+                if (road.road_name === 'Road A') dataRoadA.push(val);
+                if (road.road_name === 'Road B') dataRoadB.push(val);
+                if (road.road_name === 'Road C') dataRoadC.push(val);
+            });
+
+            chartLabels.push(nowStr);
+
+            if (chartLabels.length > maxChartDataPoints) {
+                chartLabels.shift();
+                dataRoadA.shift();
+                dataRoadB.shift();
+                dataRoadC.shift();
+            }
+
+            densityChart.update();
+        }
 
         async function fetchTrafficData() {
             try {
@@ -197,9 +291,12 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                     }
                 }
 
-                // 2. Status Check & Visualizer Rendering
+                // 2. Status Check, Visualizer & Analytics Chart Updates
                 if (data.status && data.status.toUpperCase() === 'SUCCESS') {
-                    if (data.traffic) renderTrafficCards(data.traffic);
+                    if (data.traffic) {
+                        renderTrafficCards(data.traffic);
+                        updateChart(data.traffic);
+                    }
                     if (data.logs) renderLogs(data.logs);
                 }
             } catch (error) {
@@ -249,8 +346,8 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 }
 
                 grid.innerHTML += `
-                    <div class="card">
-                        <h3>${road.road_name}</h3>
+                    <div class="card-junction">
+                        <h4>${road.road_name}</h4>
                         <div class="traffic-light">
                             <div class="bulb red ${isRed}"></div>
                             <div class="bulb yellow ${isYellow}"></div>
@@ -290,13 +387,11 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
 
                 if (isAlert) alertActive = true;
 
-                // Category Dropdown Filter Logic
                 let matchesType = true;
                 if (typeFilter === 'ALERT') matchesType = isAlert;
                 else if (typeFilter === 'LOGIN') matchesType = eventType.toLowerCase().includes('login') || eventType.toLowerCase().includes('logout');
                 else if (typeFilter === 'OVERRIDE') matchesType = eventType.toLowerCase().includes('override') || eventType.toLowerCase().includes('manual');
 
-                // Text Search Filter Logic
                 const matchesSearch = eventType.toLowerCase().includes(searchQuery) || 
                                       userStr.toLowerCase().includes(searchQuery);
 
@@ -312,7 +407,6 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 }
             });
 
-            // Threat banner status check
             if (alertBanner) {
                 if (alertActive && !isAlertAcknowledged) {
                     alertBanner.style.display = 'flex';
@@ -322,7 +416,6 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             }
         }
 
-        // Interactive Alert Dismissal by Administrators
         async function acknowledgeAlert() {
             try {
                 const res = await fetch('api/acknowledge_alert.php', {
@@ -383,18 +476,21 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             .catch(err => console.error('Mode toggle error:', err));
         }
 
-        // Ticks down phase timer smoothly every 1 second
-        setInterval(() => {
-            const timerBadge = document.getElementById('cycleTimerBadge');
-            if (timerBadge && !isMaintenanceActive && countdownValue > 0) {
-                countdownValue--;
-                timerBadge.innerText = `⏱️ Phase Timer: ${countdownValue}s`;
-            }
-        }, 1000);
-
-        // Initial Data Fetch & Poll every 2 seconds
-        fetchTrafficData();
-        setInterval(fetchTrafficData, 2000);
+        // Initialize Chart and Polling
+        window.addEventListener('DOMContentLoaded', () => {
+            initChart();
+            fetchTrafficData();
+            setInterval(fetchTrafficData, 2000);
+            
+            // 1-second phase countdown timer tick
+            setInterval(() => {
+                const timerBadge = document.getElementById('cycleTimerBadge');
+                if (timerBadge && !isMaintenanceActive && countdownValue > 0) {
+                    countdownValue--;
+                    timerBadge.innerText = `⏱️ Phase Timer: ${countdownValue}s`;
+                }
+            }, 1000);
+        });
     </script>
 </body>
 </html>
