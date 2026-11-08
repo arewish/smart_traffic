@@ -70,7 +70,6 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         .btn-override:disabled { opacity: 0.3; cursor: not-allowed; }
 
         .logs-section { background: #1e293b; border-radius: 10px; padding: 15px; border: 1px solid #334155; }
-        .logs-section h3 { margin-bottom: 15px; color: #38bdf8; }
         table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
         th, td { padding: 8px; text-align: left; border-bottom: 1px solid #334155; }
         th { color: #94a3b8; font-weight: 600; }
@@ -135,8 +134,25 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             <div class="junction-grid" id="trafficGrid"></div>
         </div>
 
+        <!-- Security Audit Logs Section with Live Search & Filter Bar -->
         <div class="logs-section">
-            <h3>🛡️ Security Audit Logs</h3>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <h3 style="color: #38bdf8; margin: 0;">🛡️ Security Audit Logs</h3>
+                
+                <div style="display: flex; gap: 6px;">
+                    <input type="text" id="logSearchInput" onkeyup="filterLogs()" placeholder="🔍 Search event, user..." 
+                           style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-size: 0.8rem; width: 140px;">
+                    
+                    <select id="logTypeFilter" onchange="filterLogs()" 
+                            style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 6px; font-size: 0.8rem;">
+                        <option value="ALL">All Events</option>
+                        <option value="ALERT">Alerts Only</option>
+                        <option value="LOGIN">Logins</option>
+                        <option value="OVERRIDE">Overrides</option>
+                    </select>
+                </div>
+            </div>
+
             <table>
                 <thead>
                     <tr>
@@ -154,7 +170,8 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         const isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;
         let isMaintenanceActive = false;
         let countdownValue = 0;
-        let isAlertAcknowledged = false; // Flag to hold user dismissal state during active polling
+        let isAlertAcknowledged = false;
+        let rawLogsCache = []; // Global cache for instant real-time filtering
 
         async function fetchTrafficData() {
             try {
@@ -247,34 +264,55 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         }
 
         function renderLogs(logs) {
+            rawLogsCache = logs;
+            filterLogs();
+        }
+
+        function filterLogs() {
             const tableBody = document.getElementById('logsTableBody');
             const alertBanner = document.getElementById('alertBanner');
-            if (!tableBody) return;
+            const searchQuery = document.getElementById('logSearchInput').value.toLowerCase();
+            const typeFilter = document.getElementById('logTypeFilter').value;
 
+            if (!tableBody) return;
             tableBody.innerHTML = '';
+
             let alertActive = false;
 
-            logs.forEach(log => {
+            rawLogsCache.forEach(log => {
                 const timeStr = log.time_recorded ? log.time_recorded.split(' ')[1] : '--:--';
                 const userStr = log.username ? log.username : 'System';
+                const eventType = log.event_type || '';
                 
-                const isAlert = log.event_type.includes('ALERT') || 
-                                log.event_type.includes('Unauthorized') || 
-                                log.event_type.includes('CRITICAL');
+                const isAlert = eventType.includes('ALERT') || 
+                                eventType.includes('Unauthorized') || 
+                                eventType.includes('CRITICAL');
 
                 if (isAlert) alertActive = true;
-                const rowClass = isAlert ? 'class="alert-row"' : '';
 
-                tableBody.innerHTML += `
-                    <tr ${rowClass}>
-                        <td>${timeStr}</td>
-                        <td><strong>${log.event_type}</strong></td>
-                        <td>${userStr}</td>
-                    </tr>
-                `;
+                // Category Dropdown Filter Logic
+                let matchesType = true;
+                if (typeFilter === 'ALERT') matchesType = isAlert;
+                else if (typeFilter === 'LOGIN') matchesType = eventType.toLowerCase().includes('login') || eventType.toLowerCase().includes('logout');
+                else if (typeFilter === 'OVERRIDE') matchesType = eventType.toLowerCase().includes('override') || eventType.toLowerCase().includes('manual');
+
+                // Text Search Filter Logic
+                const matchesSearch = eventType.toLowerCase().includes(searchQuery) || 
+                                      userStr.toLowerCase().includes(searchQuery);
+
+                if (matchesType && matchesSearch) {
+                    const rowClass = isAlert ? 'class="alert-row"' : '';
+                    tableBody.innerHTML += `
+                        <tr ${rowClass}>
+                            <td>${timeStr}</td>
+                            <td><strong>${eventType}</strong></td>
+                            <td>${userStr}</td>
+                        </tr>
+                    `;
+                }
             });
 
-            // Only display alert banner if an active threat exists AND it hasn't been acknowledged
+            // Threat banner status check
             if (alertBanner) {
                 if (alertActive && !isAlertAcknowledged) {
                     alertBanner.style.display = 'flex';
@@ -284,7 +322,7 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             }
         }
 
-        // Handles interactive alert dismissal by Administrators
+        // Interactive Alert Dismissal by Administrators
         async function acknowledgeAlert() {
             try {
                 const res = await fetch('api/acknowledge_alert.php', {
@@ -296,7 +334,7 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 if (data.status === 'SUCCESS') {
                     isAlertAcknowledged = true;
                     document.getElementById('alertBanner').style.display = 'none';
-                    fetchTrafficData(); // Immediately refresh to display the ALERT_ACKNOWLEDGED event log
+                    fetchTrafficData();
                 } else {
                     alert('Error acknowledging alert: ' + data.message);
                 }
