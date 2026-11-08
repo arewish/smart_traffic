@@ -37,8 +37,10 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         .btn-manual-toggle { background: #dc2626; color: white; }
         .btn-mode:hover { opacity: 0.9; }
 
-        /* Security Alert Banner */
-        .alert-banner { display: none; background-color: #7f1d1d; color: #fca5a5; border: 2px solid #ef4444; padding: 12px; border-radius: 8px; margin-bottom: 20px; text-align: center; font-weight: bold; animation: pulse 1.5s infinite; }
+        /* Security Alert Banner with Interactive Dismissal */
+        .alert-banner { display: none; background-color: #7f1d1d; color: #fca5a5; border: 2px solid #ef4444; padding: 12px 20px; border-radius: 8px; margin-bottom: 20px; font-weight: bold; animation: pulse 1.5s infinite; align-items: center; justify-content: space-between; }
+        .btn-dismiss-alert { background: #ef4444; color: white; border: 1px solid #fca5a5; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 0.85rem; transition: background 0.2s; }
+        .btn-dismiss-alert:hover { background: #dc2626; }
         @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
 
         .container { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
@@ -95,7 +97,7 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             <span style="color: #94a3b8; font-size: 0.9rem; margin-right: 10px;">Operation Mode:</span>
             <span id="modeStatusBadge" class="mode-badge mode-auto">Checking...</span>
             <span id="cycleTimerBadge" style="margin-left: 15px; background: #0f172a; color: #38bdf8; border: 1px solid #0284c7; padding: 6px 14px; border-radius: 20px; font-weight: bold; font-size: 0.85rem;">
-                    ⏱️ Phase Timer: --s
+                ⏱️ Phase Timer: --s
             </span>
         </div>
         <?php if ($isAdmin): ?>
@@ -106,12 +108,17 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         <?php endif; ?>
     </div>
 
-    <!-- Real-time Threat Warning Banner -->
+    <!-- Real-time Threat Warning Banner with Interactive Acknowledgment -->
     <div id="alertBanner" class="alert-banner">
-        ⚠️ ALERT: Active Cyberattack Scenario Detected! Check Security Audit Logs below.
+        <span>⚠️ <strong>CRITICAL ALERT:</strong> Active Cyberattack Scenario / Security Threat Detected! Check Security Audit Logs below.</span>
+        <?php if ($isAdmin): ?>
+            <button class="btn-dismiss-alert" onclick="acknowledgeAlert()">
+                ✖ Acknowledge & Dismiss
+            </button>
+        <?php endif; ?>
     </div>
 
-<div class="container">
+    <div class="container">
         <div>
             <!-- Live Camera Feed Stream -->
             <div class="card" style="margin-bottom: 20px; padding: 15px; text-align: center;">
@@ -119,7 +126,8 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 <div style="width: 100%; max-width: 640px; margin: 0 auto; overflow: hidden; border-radius: 8px; border: 2px solid #334155;">
                     <img src="http://127.0.0.1:5000/video_feed" 
                          alt="Live Camera Stream Disconnected" 
-                         style="width: 100%; height: auto; display: block;">
+                         style="width: 100%; height: auto; display: block;"
+                         onerror="this.onerror=null; this.src='https://via.placeholder.com/640x480/1e293b/ef4444?text=Camera+Feed+Offline';">
                 </div>
             </div>
 
@@ -142,10 +150,11 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         </div>
     </div>
 
-<script>
+    <script>
         const isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;
         let isMaintenanceActive = false;
         let countdownValue = 0;
+        let isAlertAcknowledged = false; // Flag to hold user dismissal state during active polling
 
         async function fetchTrafficData() {
             try {
@@ -171,7 +180,7 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                     }
                 }
 
-                // 2. Case-Insensitive Status Check & Visualizer Rendering
+                // 2. Status Check & Visualizer Rendering
                 if (data.status && data.status.toUpperCase() === 'SUCCESS') {
                     if (data.traffic) renderTrafficCards(data.traffic);
                     if (data.logs) renderLogs(data.logs);
@@ -196,6 +205,7 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
 
         function renderTrafficCards(traffic) {
             const grid = document.getElementById('trafficGrid');
+            if (!grid) return;
             grid.innerHTML = '';
 
             traffic.forEach(road => {
@@ -239,6 +249,8 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         function renderLogs(logs) {
             const tableBody = document.getElementById('logsTableBody');
             const alertBanner = document.getElementById('alertBanner');
+            if (!tableBody) return;
+
             tableBody.innerHTML = '';
             let alertActive = false;
 
@@ -246,9 +258,11 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 const timeStr = log.time_recorded ? log.time_recorded.split(' ')[1] : '--:--';
                 const userStr = log.username ? log.username : 'System';
                 
-                const isAlert = log.event_type.includes('ALERT') || log.event_type.includes('Unauthorized') || log.event_type.includes('CRITICAL');
-                if (isAlert) alertActive = true;
+                const isAlert = log.event_type.includes('ALERT') || 
+                                log.event_type.includes('Unauthorized') || 
+                                log.event_type.includes('CRITICAL');
 
+                if (isAlert) alertActive = true;
                 const rowClass = isAlert ? 'class="alert-row"' : '';
 
                 tableBody.innerHTML += `
@@ -260,7 +274,35 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 `;
             });
 
-            alertBanner.style.display = alertActive ? 'block' : 'none';
+            // Only display alert banner if an active threat exists AND it hasn't been acknowledged
+            if (alertBanner) {
+                if (alertActive && !isAlertAcknowledged) {
+                    alertBanner.style.display = 'flex';
+                } else {
+                    alertBanner.style.display = 'none';
+                }
+            }
+        }
+
+        // Handles interactive alert dismissal by Administrators
+        async function acknowledgeAlert() {
+            try {
+                const res = await fetch('api/acknowledge_alert.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await res.json();
+                
+                if (data.status === 'SUCCESS') {
+                    isAlertAcknowledged = true;
+                    document.getElementById('alertBanner').style.display = 'none';
+                    fetchTrafficData(); // Immediately refresh to display the ALERT_ACKNOWLEDGED event log
+                } else {
+                    alert('Error acknowledging alert: ' + data.message);
+                }
+            } catch (err) {
+                console.error('Acknowledge Error:', err);
+            }
         }
 
         async function triggerOverride(roadName, targetPhase) {
@@ -303,7 +345,7 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             .catch(err => console.error('Mode toggle error:', err));
         }
 
-        // Local 1-second interval to tick the timer smoothly between API polling intervals
+        // Ticks down phase timer smoothly every 1 second
         setInterval(() => {
             const timerBadge = document.getElementById('cycleTimerBadge');
             if (timerBadge && !isMaintenanceActive && countdownValue > 0) {
@@ -317,4 +359,4 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         setInterval(fetchTrafficData, 2000);
     </script>
 </body>
-</html
+</html>
