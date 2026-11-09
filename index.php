@@ -29,10 +29,11 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         .user-info { text-align: right; font-size: 0.9rem; color: #94a3b8; }
         .user-info a { color: #ef4444; text-decoration: none; margin-left: 10px; font-weight: bold; }
 
-        /* Telemetry & Heartbeat Badges */
+        /* Telemetry & Dynamic Heartbeat Badges */
         .telemetry-bar { display: flex; gap: 10px; margin-top: 5px; }
-        .badge-telemetry { font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; font-weight: bold; background: #1e293b; border: 1px solid #334155; }
-        .badge-online { color: #34d399; border-color: #059669; }
+        .badge-telemetry { font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; font-weight: bold; background: #1e293b; border: 1px solid #334155; transition: all 0.3s ease; }
+        .badge-online { color: #34d399; border-color: #059669; background: #064e3b; }
+        .badge-offline { color: #fca5a5; border-color: #dc2626; background: #451a1a; }
 
         /* Mode Controls Banner */
         .mode-container { background: #1e293b; border: 1px solid #334155; padding: 12px 20px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
@@ -95,8 +96,8 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         <div>
             <h1>🚦 Secure Smart Traffic Control Center</h1>
             <div class="telemetry-bar">
-                <span class="badge-telemetry badge-online">🟢 ESP32 Node: ONLINE</span>
-                <span class="badge-telemetry badge-online">🟢 Vision Stream: ACTIVE @ 5000</span>
+                <span id="esp32Badge" class="badge-telemetry badge-offline">🔴 ESP32 Node: OFFLINE</span>
+                <span id="visionBadge" class="badge-telemetry badge-offline">🔴 Vision Stream: OFFLINE</span>
             </div>
         </div>
         <div class="user-info">
@@ -268,12 +269,48 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             densityChart.update();
         }
 
+        // Dynamic Vision Stream Status Ping
+        async function checkVisionStream() {
+            const visionBadge = document.getElementById('visionBadge');
+            if (!visionBadge) return;
+
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 1500);
+
+                await fetch('http://127.0.0.1:5000/video_feed', { 
+                    method: 'HEAD', 
+                    mode: 'no-cors',
+                    signal: controller.signal 
+                });
+                clearTimeout(timeoutId);
+
+                visionBadge.className = 'badge-telemetry badge-online';
+                visionBadge.innerHTML = '🟢 Vision Stream: ACTIVE @ 5000';
+            } catch (err) {
+                visionBadge.className = 'badge-telemetry badge-offline';
+                visionBadge.innerHTML = '🔴 Vision Stream: OFFLINE';
+            }
+        }
+
         async function fetchTrafficData() {
             try {
                 const response = await fetch('api/get_status.php');
                 const data = await response.json();
 
-                // 1. Update Mode Badge & Phase Timer State
+                // 1. ESP32 Dynamic Heartbeat Check
+                const esp32Badge = document.getElementById('esp32Badge');
+                if (esp32Badge) {
+                    if (data.esp32_online) {
+                        esp32Badge.className = 'badge-telemetry badge-online';
+                        esp32Badge.innerHTML = '🟢 ESP32 Node: ONLINE';
+                    } else {
+                        esp32Badge.className = 'badge-telemetry badge-offline';
+                        esp32Badge.innerHTML = '🔴 ESP32 Node: OFFLINE';
+                    }
+                }
+
+                // 2. Update Mode Badge & Phase Timer State
                 if (data.maintenance_mode !== undefined) {
                     isMaintenanceActive = (data.maintenance_mode === 1 || data.maintenance_mode === "1");
                     updateModeBadge(isMaintenanceActive);
@@ -292,7 +329,7 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                     }
                 }
 
-                // 2. Status Check, Visualizer & Analytics Chart Updates
+                // 3. Status Check, Visualizer & Analytics Chart Updates
                 if (data.status && data.status.toUpperCase() === 'SUCCESS') {
                     if (data.traffic) {
                         renderTrafficCards(data.traffic);
@@ -517,11 +554,14 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             .catch(err => console.error('Mode toggle error:', err));
         }
 
-        // Initialize Chart and Polling
+        // Initialize Chart, Polling, and Vision Stream Health Check
         window.addEventListener('DOMContentLoaded', () => {
             initChart();
             fetchTrafficData();
+            checkVisionStream();
+            
             setInterval(fetchTrafficData, 2000);
+            setInterval(checkVisionStream, 3000);
             
             // 1-second phase countdown timer tick
             setInterval(() => {
