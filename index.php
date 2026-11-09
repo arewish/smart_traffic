@@ -368,35 +368,56 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
         function filterLogs() {
             const tableBody = document.getElementById('logsTableBody');
             const alertBanner = document.getElementById('alertBanner');
-            const searchQuery = document.getElementById('logSearchInput').value.toLowerCase();
-            const typeFilter = document.getElementById('logTypeFilter').value;
+            const searchQuery = document.getElementById('logSearchInput') ? document.getElementById('logSearchInput').value.toLowerCase() : '';
+            const typeFilter = document.getElementById('logTypeFilter') ? document.getElementById('logTypeFilter').value : 'ALL';
 
             if (!tableBody) return;
             tableBody.innerHTML = '';
 
-            let alertActive = false;
+            let lastAlertTime = 0;
+            let lastAckTime = 0;
 
+            // 1. Evaluate event timestamps from rawLogsCache
             rawLogsCache.forEach(log => {
-                const timeStr = log.time_recorded ? log.time_recorded.split(' ')[1] : '--:--';
-                const userStr = log.username ? log.username : 'System';
                 const eventType = log.event_type || '';
-                
+                const logTime = log.time_recorded ? new Date(log.time_recorded.replace(/-/g, '/')).getTime() : 0;
+
                 const isAlert = eventType.includes('ALERT') || 
                                 eventType.includes('Unauthorized') || 
                                 eventType.includes('CRITICAL');
 
-                if (isAlert) alertActive = true;
+                if (isAlert && eventType !== 'ALERT_ACKNOWLEDGED') {
+                    if (logTime > lastAlertTime) lastAlertTime = logTime;
+                }
+
+                if (eventType === 'ALERT_ACKNOWLEDGED') {
+                    if (logTime > lastAckTime) lastAckTime = logTime;
+                }
+            });
+
+            // 2. A threat is active only if the latest threat occurs after the last acknowledgment
+            const isThreatActive = (lastAlertTime > 0) && (lastAlertTime > lastAckTime);
+
+            // 3. Render log table rows based on filter & search selection
+            rawLogsCache.forEach(log => {
+                const timeStr = log.time_recorded ? log.time_recorded.split(' ')[1] : '--:--';
+                const userStr = log.username ? log.username : 'System';
+                const eventType = log.event_type || '';
+
+                const isAlertRow =  eventType.includes('ALERT') || 
+                                    eventType.includes('Unauthorized') || 
+                                    eventType.includes('CRITICAL');
 
                 let matchesType = true;
-                if (typeFilter === 'ALERT') matchesType = isAlert;
+                if (typeFilter === 'ALERT') matchesType = isAlertRow;
                 else if (typeFilter === 'LOGIN') matchesType = eventType.toLowerCase().includes('login') || eventType.toLowerCase().includes('logout');
                 else if (typeFilter === 'OVERRIDE') matchesType = eventType.toLowerCase().includes('override') || eventType.toLowerCase().includes('manual');
 
-                const matchesSearch = eventType.toLowerCase().includes(searchQuery) || 
-                                      userStr.toLowerCase().includes(searchQuery);
+                const matchesSearch =   eventType.toLowerCase().includes(searchQuery) || 
+                                        userStr.toLowerCase().includes(searchQuery);
 
                 if (matchesType && matchesSearch) {
-                    const rowClass = isAlert ? 'class="alert-row"' : '';
+                    const rowClass = isAlertRow ? 'class="alert-row"' : '';
                     tableBody.innerHTML += `
                         <tr ${rowClass}>
                             <td>${timeStr}</td>
@@ -407,8 +428,9 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 }
             });
 
+            // 4. Update banner state dynamically
             if (alertBanner) {
-                if (alertActive && !isAlertAcknowledged) {
+                if (isThreatActive && !isAlertAcknowledged) {
                     alertBanner.style.display = 'flex';
                 } else {
                     alertBanner.style.display = 'none';
