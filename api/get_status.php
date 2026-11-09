@@ -36,8 +36,8 @@ try {
     $trafficStmt = $pdo->query("SELECT road_name, current_phase, congestion_level FROM traffic_status ORDER BY road_name ASC");
     $trafficData = $trafficStmt->fetchAll(PDO::FETCH_ASSOC);
 
-    // 4. Fetch Recent Security Audit Logs
-    $logsStmt = $pdo->query("SELECT el.time_recorded, el.event_type, u.username 
+    // 4. Fetch Recent Security Audit Logs (Includes details and full timestamp)
+    $logsStmt = $pdo->query("SELECT el.time_recorded, el.event_type, el.details, u.username 
                             FROM event_logs el 
                             LEFT JOIN users u ON el.user_id = u.user_id 
                             ORDER BY el.log_id DESC LIMIT 10");

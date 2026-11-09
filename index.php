@@ -155,14 +155,14 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             <div class="junction-grid" id="trafficGrid"></div>
         </div>
 
-        <!-- Bottom-Left: Security Audit Logs with Search & Filter -->
+        <!-- Bottom-Left: Security Audit Logs with Day, Date, Time, Details, Search & Filter -->
         <div class="panel-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 6px;">
                 <h3 style="margin: 0;">🛡️ Security Audit Logs</h3>
                 
                 <div style="display: flex; gap: 6px;">
-                    <input type="text" id="logSearchInput" onkeyup="filterLogs()" placeholder="🔍 Search event, user..." 
-                           style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-size: 0.78rem; width: 130px;">
+                    <input type="text" id="logSearchInput" onkeyup="filterLogs()" placeholder="🔍 Search event, details, user..." 
+                           style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-size: 0.78rem; width: 160px;">
                     
                     <select id="logTypeFilter" onchange="filterLogs()" 
                             style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 6px; font-size: 0.78rem;">
@@ -178,9 +178,10 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 <table>
                     <thead>
                         <tr>
-                            <th>Time</th>
-                            <th>Event</th>
-                            <th>User</th>
+                            <th style="width: 25%;">Date & Time</th>
+                            <th style="width: 20%;">Event</th>
+                            <th style="width: 40%;">Details</th>
+                            <th style="width: 15%;">User</th>
                         </tr>
                     </thead>
                     <tbody id="logsTableBody"></tbody>
@@ -398,11 +399,26 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
             // 2. A threat is active only if the latest threat occurs after the last acknowledgment
             const isThreatActive = (lastAlertTime > 0) && (lastAlertTime > lastAckTime);
 
-            // 3. Render log table rows based on filter & search selection
+            // 3. Render log table rows with Day, Date, Time, Event, Details, and User
             rawLogsCache.forEach(log => {
-                const timeStr = log.time_recorded ? log.time_recorded.split(' ')[1] : '--:--';
+                let timeStr = '--:--';
+                if (log.time_recorded) {
+                    const dateObj = new Date(log.time_recorded.replace(/-/g, '/'));
+                    if (!isNaN(dateObj)) {
+                        const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+                        const dayNum = dateObj.getDate();
+                        const monthName = dateObj.toLocaleDateString('en-US', { month: 'short' });
+                        const clockTime = dateObj.toTimeString().split(' ')[0];
+                        
+                        timeStr = `${dayName}, ${dayNum} ${monthName} ${clockTime}`;
+                    } else {
+                        timeStr = log.time_recorded;
+                    }
+                }
+
                 const userStr = log.username ? log.username : 'System';
                 const eventType = log.event_type || '';
+                const detailsStr = log.details ? log.details : 'N/A';
 
                 const isAlertRow =  eventType.includes('ALERT') || 
                                     eventType.includes('Unauthorized') || 
@@ -414,14 +430,17 @@ $roleName = $_SESSION['role_name'] ?? $_SESSION['role'] ?? 'Operator';
                 else if (typeFilter === 'OVERRIDE') matchesType = eventType.toLowerCase().includes('override') || eventType.toLowerCase().includes('manual');
 
                 const matchesSearch =   eventType.toLowerCase().includes(searchQuery) || 
-                                        userStr.toLowerCase().includes(searchQuery);
+                                        detailsStr.toLowerCase().includes(searchQuery) ||
+                                        userStr.toLowerCase().includes(searchQuery) ||
+                                        timeStr.toLowerCase().includes(searchQuery);
 
                 if (matchesType && matchesSearch) {
                     const rowClass = isAlertRow ? 'class="alert-row"' : '';
                     tableBody.innerHTML += `
                         <tr ${rowClass}>
-                            <td>${timeStr}</td>
+                            <td style="white-space: nowrap;">${timeStr}</td>
                             <td><strong>${eventType}</strong></td>
+                            <td style="color: #cbd5e1; font-size: 0.8rem;">${detailsStr}</td>
                             <td>${userStr}</td>
                         </tr>
                     `;
