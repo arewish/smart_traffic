@@ -108,3 +108,19 @@ smart_traffic/
 - Local configuration files containing active database credentials (`config/db.php`) are strictly excluded from Git version control using `.gitignore`.
 - User passwords are stored using salted BCrypt password hashes (`password_hash()`).
 - All machine-to-machine API updates enforce `X-API-KEY` validation; unauthorized calls receive HTTP 403 response codes and generate security audit alerts in `event_logs`.
+
+
+---
+
+## 🧪 API & Security Testing Commands
+
+You can simulate Machine-to-Machine (M2M) API interactions using `curl` commands in your Command Prompt or Terminal.
+
+### 1. Valid Data Transmission (Authentic OpenCV Request)
+Simulates an authorized OpenCV vision pipeline script (`traffic_camera.py`) sending vehicle density updates using the valid secret API key.
+
+```cmd
+curl -i -X POST http://localhost/smart_traffic/api/update_traffic.php ^
+     -H "X-API-KEY: SmartTraffic_Secure_Key_2026!#" ^
+     -H "Content-Type: application/json" ^
+     -d "{\"road_name\":\"Road A\",\"congestion_level\":\"HIGH\"}"
