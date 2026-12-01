@@ -127,6 +127,7 @@ In `firmware/fyp/`, copy `secrets.h.example` to `secrets.h` and fill in your Wi-
 
 ## 🔒 Security Controls
 
+<<<<<<< HEAD
 | Control | Where | Behaviour |
 |---|---|---|
 | Salted BCrypt passwords | `login.php`, `add_user.php`, `tools/create_admin.php` | `password_hash` / `password_verify`; passwords 10–72 characters |
@@ -162,3 +163,24 @@ In `firmware/fyp/`, copy `secrets.h.example` to `secrets.h` and fill in your Wi-
 - Sensitive Administrator actions (policy change, key rotation) do not ask for the password again.
 - Vision uses a fixed empty-road baseline, so it needs an empty junction at start-up or recalibration and can drift with lighting changes.
 - The local database account is `root` unless you create the least-privilege account at the end of `database/schema.sql`.
+=======
+- Local configuration files containing active database credentials (`config/db.php`) are strictly excluded from Git version control using `.gitignore`.
+- User passwords are stored using salted BCrypt password hashes (`password_hash()`).
+- All machine-to-machine API updates enforce `X-API-KEY` validation; unauthorized calls receive HTTP 403 response codes and generate security audit alerts in `event_logs`.
+
+
+---
+
+## 🧪 API & Security Testing Commands
+
+You can simulate Machine-to-Machine (M2M) API interactions using `curl` commands in your Command Prompt or Terminal.
+
+### 1. Valid Data Transmission (Authentic OpenCV Request)
+Simulates an authorized OpenCV vision pipeline script (`traffic_camera.py`) sending vehicle density updates using the valid secret API key.
+
+```cmd
+curl -i -X POST http://localhost/smart_traffic/api/update_traffic.php ^
+     -H "X-API-KEY: SmartTraffic_Secure_Key_2026!#" ^
+     -H "Content-Type: application/json" ^
+     -d "{\"road_name\":\"Road A\",\"congestion_level\":\"HIGH\"}"
+>>>>>>> eaacdeda5415f0b67c0b2124093aca4c4b055cd4
