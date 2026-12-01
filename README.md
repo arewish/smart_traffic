@@ -118,16 +118,30 @@ Copy `python/camera_config.example.py` to `python/camera_config.py` and set `API
 ### 5. ESP32
 In `firmware/fyp/`, copy `secrets.h.example` to `secrets.h` and fill in your Wi-Fi name and password, the PC's IPv4 address (`SERVER_BASE_URL`) and the API key. Upload `fyp.ino`.
 
-### 6. Run
-1. Signal engine (command line only): `php C:\laragon\www\smart_traffic\api\auto_cycle_runner.php`
-2. Dashboard: `http://localhost/smart_traffic/login.php`
-3. Vision: `python C:\laragon\www\smart_traffic\python\traffic_camera.py`
+### 6. Run (quick commands)
+Open a **separate Command Prompt window for each** of the two Python/PHP processes. Start Apache and MySQL in Laragon first.
+
+**Window 1: automatic signal cycle (CLI only)**
+```cmd
+php C:\laragon\www\smart_traffic\api\auto_cycle_runner.php
+```
+
+**Window 2: camera vision pipeline**
+```cmd
+python C:\laragon\www\smart_traffic\python\traffic_camera.py
+```
+
+**Browser: dashboard**
+```text
+http://localhost/smart_traffic/login.php
+```
+
+Stop either process with `Ctrl + C`. If the camera window prints `[SYNC] ... HTTP 403`, the key in `python/camera_config.py` is out of date (dashboard → **Copy Active Key**). The camera re-reads that file every few seconds, so no restart is needed.
 
 ---
 
 ## 🔒 Security Controls
 
-<<<<<<< HEAD
 | Control | Where | Behaviour |
 |---|---|---|
 | Salted BCrypt passwords | `login.php`, `add_user.php`, `tools/create_admin.php` | `password_hash` / `password_verify`; passwords 10–72 characters |
@@ -163,24 +177,35 @@ In `firmware/fyp/`, copy `secrets.h.example` to `secrets.h` and fill in your Wi-
 - Sensitive Administrator actions (policy change, key rotation) do not ask for the password again.
 - Vision uses a fixed empty-road baseline, so it needs an empty junction at start-up or recalibration and can drift with lighting changes.
 - The local database account is `root` unless you create the least-privilege account at the end of `database/schema.sql`.
-=======
-- Local configuration files containing active database credentials (`config/db.php`) are strictly excluded from Git version control using `.gitignore`.
-- User passwords are stored using salted BCrypt password hashes (`password_hash()`).
-- All machine-to-machine API updates enforce `X-API-KEY` validation; unauthorized calls receive HTTP 403 response codes and generate security audit alerts in `event_logs`.
-
 
 ---
 
 ## 🧪 API & Security Testing Commands
 
-You can simulate Machine-to-Machine (M2M) API interactions using `curl` commands in your Command Prompt or Terminal.
+You can simulate machine-to-machine (M2M) requests with `curl` in Command Prompt. Replace `YOUR_ACTIVE_API_KEY` with the active key (dashboard → **Copy Active Key**). Never commit a real key to Git.
 
-### 1. Valid Data Transmission (Authentic OpenCV Request)
-Simulates an authorized OpenCV vision pipeline script (`traffic_camera.py`) sending vehicle density updates using the valid secret API key.
+### 1. Valid request (authentic OpenCV pipeline)
+Simulates the vision script sending a density update with the correct key. Expected: HTTP 200 and the density changes on the dashboard.
 
 ```cmd
 curl -i -X POST http://localhost/smart_traffic/api/update_traffic.php ^
-     -H "X-API-KEY: SmartTraffic_Secure_Key_2026!#" ^
+     -H "X-API-KEY: YOUR_ACTIVE_API_KEY" ^
      -H "Content-Type: application/json" ^
      -d "{\"road_name\":\"Road A\",\"congestion_level\":\"HIGH\"}"
->>>>>>> eaacdeda5415f0b67c0b2124093aca4c4b055cd4
+```
+
+### 2. Spoofed request (wrong key)
+Simulates an attacker who does not know the key. Expected: HTTP 403 and a `[API_SPOOFING]` entry in the audit log and the alert banner.
+
+```cmd
+curl -i -X POST http://localhost/smart_traffic/api/update_traffic.php ^
+     -H "X-API-KEY: WRONG_KEY" ^
+     -H "Content-Type: application/json" ^
+     -d "{\"road_name\":\"Road A\",\"congestion_level\":\"LOW\"}"
+```
+
+### 3. Missing key
+Same request with no `X-API-KEY` header. Expected: HTTP 403 and a `[API_SPOOFING]` entry.
+
+### 4. Keys from older versions
+Any key used in an earlier version of the project, or in an old commit, no longer works after rotation and must return HTTP 403.
