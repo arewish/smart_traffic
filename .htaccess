@@ -1,0 +1,22 @@
+# .htaccess  (project root: C:\laragon\www\smart_traffic)
+# Keeps developer-only files from being downloaded through the web server.
+# PHP files in config/ and tools/ still work normally when other PHP files include them;
+# these rules only affect requests that arrive from a browser.
+
+# No folder listings
+Options -Indexes
+
+# Source, secret and documentation file types are never served
+<FilesMatch "\.(sql|md|ino|py|h|example|log|bak|env)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Folders that must never be reached from a browser
+    RewriteRule ^(config|firmware|python|database|tools)(/|$) - [F,L]
+
+    # Hidden project folders (.git, .vscode, ...)
+    RewriteRule (^|/)\.(git|svn|vscode|idea)(/|$) - [F,L]
+</IfModule>

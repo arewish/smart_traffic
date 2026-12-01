@@ -137,3 +137,15 @@ $RECYCLE.BIN/
 .AppleDouble
 .LSOverride
 ._*
+
+# ==========================================
+# 7. PROJECT SECRETS AND PERSONAL DATA
+# ==========================================
+**/config/db.php
+**/secrets.h
+**/camera_config.py
+api_key.txt
+
+# SQL exports contain password hashes and names in the audit log. Keep only the clean schema.
+*.sql
+!**/database/schema.sql

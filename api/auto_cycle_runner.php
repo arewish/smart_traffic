@@ -1,5 +1,10 @@
 <?php
 // C:\laragon\www\smart_traffic\api\auto_cycle_runner.php
+// CLI only: this script is an endless loop. If a browser could start it, anyone could tie up the web server.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('This script can only be run from the command line.');
+}
 require_once __DIR__ . '/../config/db.php';
 
 // Prevent script timeout for CLI background execution
@@ -28,13 +33,18 @@ while (true) {
 }
 
 function runAutomaticCycle($pdo) {
-    // Retrieve timing state from database
-    $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('current_phase_index', 'last_phase_change')");
+    // Retrieve timing state and configurable green durations from database
+    $stmt = $pdo->query(
+        "SELECT setting_key, setting_value FROM system_settings
+          WHERE setting_key IN ('current_phase_index', 'last_phase_change', 'base_green_sec', 'extended_green_sec')"
+    );
     $settings = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
 
-    $currentIndex = (int)($settings['current_phase_index'] ?? 0);
-    $lastChange = (int)($settings['last_phase_change'] ?? time());
-    $currentTime = time();
+    $currentIndex  = (int)($settings['current_phase_index'] ?? 0);
+    $lastChange    = (int)($settings['last_phase_change'] ?? time());
+    $baseGreen     = max(3, (int)($settings['base_green_sec'] ?? 5));
+    $extendedGreen = max($baseGreen, (int)($settings['extended_green_sec'] ?? 10));
+    $currentTime   = time();
 
     $roads = ['Road A', 'Road B', 'Road C'];
     $currentActiveRoad = $roads[$currentIndex];
@@ -45,7 +55,7 @@ function runAutomaticCycle($pdo) {
     $density = $stmt->fetchColumn() ?: 'LOW';
 
     // Base Green duration + Dynamic extension for HIGH density
-    $greenDuration = ($density === 'HIGH') ? 10 : 5;
+    $greenDuration = ($density === 'HIGH') ? $extendedGreen : $baseGreen;
     $yellowDuration = 2;
     $totalPhaseDuration = $greenDuration + $yellowDuration;
 

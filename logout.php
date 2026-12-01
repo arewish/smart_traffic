@@ -1,14 +1,24 @@
 <?php
 // logout.php
-session_start();
-require_once 'config/db.php';
+require_once __DIR__ . '/config/security.php';
+secure_session_start();
 
-if (isset($_SESSION['user_id'])) {
-    $logStmt = $pdo->prepare("INSERT INTO event_logs (user_id, event_type, details) VALUES (?, 'User Logout', ?)");
-    $logStmt->execute([$_SESSION['user_id'], "User {$_SESSION['username']} logged out"]);
+if (is_logged_in()) {
+    try {
+        log_event($pdo, (int) $_SESSION['user_id'], 'LOGOUT',
+            'User ' . ($_SESSION['username'] ?? 'unknown') . ' logged out');
+    } catch (Throwable $e) {
+        error_log('logout.php logging failed: ' . $e->getMessage());
+    }
 }
 
+// Clear session data, expire the cookie, destroy the session
+$_SESSION = [];
+if (ini_get('session.use_cookies')) {
+    $p = session_get_cookie_params();
+    setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
+}
 session_destroy();
+
 header('Location: login.php');
 exit();
-?>

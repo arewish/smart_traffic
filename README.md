@@ -1,6 +1,6 @@
 # 🚦 Secure Smart Traffic Light System
 
-An IoT-based Intelligent Transportation System (ITS) prototype designed for dynamic 3-way traffic junction management with integrated cybersecurity monitoring, machine-to-machine authentication, and real-time event audit logging.
+An IoT-based Intelligent Transportation System (ITS) prototype for dynamic 3-way traffic junction management with integrated cybersecurity monitoring, machine-to-machine authentication, and real-time event audit logging.
 
 Developed as a Final Year Project (FYP 2) for the **Bachelor in Computer Science (Cyber Security) (Hons.)** degree at **Universiti Tenaga Nasional (UNITEN)**.
 
@@ -8,36 +8,39 @@ Developed as a Final Year Project (FYP 2) for the **Bachelor in Computer Science
 
 ## 📌 Core Features
 
-- **Dynamic Signal Cycling:** Autonomous background state engine (`auto_cycle_runner.php`) executing automatic 3-way signal phase rotation (Road A → Road B → Road C).
-- **Vision-Based Congestion Timing:** Dynamically adjusts green light durations (5s base timing, extending up to 10s upon detecting `HIGH` traffic density).
-- **Real-Time Web Dashboard:** Dark-themed operational dashboard featuring live junction visualizers, countdown phase timers, and security audit log tables updated via AJAX polling.
-- **Role-Based Access Control (RBAC):** Restricts manual override functionality exclusively to authenticated Administrators while granting view-only access to Operators.
-- **Machine Authentication:** Enforces custom `X-API-KEY` HTTP header validation on incoming sensor endpoints (`update_traffic.php`) to block unauthenticated payload injections.
-- **Automated Threat Detection:** Records brute-force login attempts and invalid API requests, automatically triggering visual threat alert banners across the web dashboard.
-- **Hardware Integration:** Drives physical 3-way LED traffic signal light modules via an ESP32 microcontroller over local Wi-Fi.
+- **Dynamic Signal Cycling:** background engine (`api/auto_cycle_runner.php`) rotates Road A → Road B → Road C, with a 2 s yellow phase after each green.
+- **Vision-Based Congestion Timing:** OpenCV compares each camera frame with a photo of the empty junction (baseline difference) inside three 4-corner ROI polygons, and classifies each road as LOW / MEDIUM / HIGH using pixel thresholds (default 2000 / 8000). The base green time is 5 s and is extended on `HIGH` density (both configurable by an Administrator).
+- **Adjustable ROI and policy:** Administrators draw the ROI polygons on the live feed, set thresholds, lockout policy and green times, and recalibrate the empty-road baseline from the dashboard. Every change is audited.
+- **Real-Time Web Dashboard:** dark-theme dashboard with live junction visualiser, phase countdown, ESP32 and vision-stream status badges, density chart, and a searchable audit log (polled every 2 s).
+- **Role-Based Access Control:** Operators run the junction (monitor, Automatic/Manual mode, manual signal override). Administrators govern the system (create users, approve locked accounts, security policy, ROI calibration, API key rotation, emergency lockout, alert acknowledgement).
+- **Emergency System Lockout:** an Administrator can revoke every Operator's manual control and force Automatic Mode.
+- **Machine Authentication:** the OpenCV pipeline and the ESP32 authenticate with an `X-API-KEY` header.
+- **Automated Threat Detection:** brute-force logins, API spoofing and privilege-escalation attempts are blocked, written to the audit log and shown as a red alert banner until an Administrator acknowledges it.
+- **Hardware Integration:** an ESP32 drives three physical LED signal heads and flashes all yellow lights if the server becomes unreachable (fail-safe).
 
 ---
 
-## 🛠 System Architecture & Tech Stack
+## 🛠 Architecture & Tech Stack
 
 ```text
-┌──────────────────┐       ┌───────────────────────┐       ┌───────────────────┐
-│  Python OpenCV   │ ────> │  PHP / MySQL Backend  │ <───> │   Web Dashboard   │
-│ (Traffic Density)│       │ (Laragon / REST APIs) │       │(HTML/CSS/JS/AJAX) │
-└──────────────────┘       └───────────────────────┘       └───────────────────┘
-                                       ▲
-                                       │ HTTP GET (JSON)
-                                       ▼
-                           ┌───────────────────────┐
-                           │   ESP32 Microcontroller│
-                           │  (Traffic Light LEDs) │
-                           └───────────────────────┘
+┌──────────────────┐  POST (X-API-KEY)  ┌───────────────────────┐  session (login)  ┌───────────────────┐
+│  Python OpenCV   │ ─────────────────> │  PHP / MySQL Backend  │ <───────────────> │   Web Dashboard   │
+│ (Traffic Density)│                    │ (Laragon / REST APIs) │                   │ (HTML/CSS/JS)     │
+└──────────────────┘                    └───────────────────────┘                   └───────────────────┘
+                                                    ▲
+                                                    │ GET (X-API-KEY), JSON signals only
+                                                    │ (the camera also GETs ROI settings, separately)
+                                                    ▼
+                                        ┌───────────────────────┐
+                                        │  ESP32 Microcontroller │
+                                        │   (Traffic Light LEDs) │
+                                        └───────────────────────┘
 ```
 
-- **Backend Server & Database:** PHP 8.x (PDO), MySQL (Laragon Environment)
-- **Frontend Dashboard:** HTML5, CSS3, JavaScript (Fetch API)
-- **Computer Vision Pipeline:** Python 3.x, OpenCV (`cv2`), Flask, `requests`
-- **Embedded Hardware Firmware:** ESP32 DevKit V1 (Arduino IDE / C++)
+- **Backend & database:** PHP 8.x (PDO, prepared statements), MySQL 8 (Laragon)
+- **Frontend:** HTML5, CSS3, JavaScript (Fetch API), Chart.js
+- **Computer vision:** Python 3.x, OpenCV, Flask (MJPEG stream on `127.0.0.1:5000` only), `requests`
+- **Firmware:** ESP32 DevKit V1 (Arduino IDE / C++, ArduinoJson)
 
 ---
 
@@ -46,65 +49,116 @@ Developed as a Final Year Project (FYP 2) for the **Bachelor in Computer Science
 ```text
 smart_traffic/
 ├── api/
-│   ├── auto_cycle_runner.php    # Background CLI signal state engine
-│   ├── get_status.php           # Status & security audit logs polling endpoint
-│   ├── maintenance_control.php  # Admin mode toggle & signal override API
-│   └── update_traffic.php       # Secured density update endpoint (X-API-KEY)
+│   ├── auto_cycle_runner.php    # Background CLI signal state engine (CLI only)
+│   ├── get_status.php           # Dashboard data (login required; API key masked)
+│   ├── get_signals.php          # ESP32 signal data (X-API-KEY, records heartbeat)
+│   ├── get_vision_config.php    # Camera ROI + thresholds (X-API-KEY, no heartbeat)
+│   ├── update_traffic.php       # Density updates from OpenCV (X-API-KEY required)
+│   ├── maintenance_control.php  # Operator: mode switch & manual override
+│   ├── update_settings.php      # Admin: lockout policy and green times
+│   ├── update_rois.php          # Admin: ROI polygons and thresholds
+│   ├── rotate_api_key.php       # Admin: generate a new API key
+│   ├── reveal_api_key.php       # Admin: copy the active key on request
+│   ├── unlock_user.php          # Admin: approve a locked Operator
+│   ├── emergency_lockout.php    # Admin: revoke manual control system-wide
+│   └── acknowledge_alert.php    # Admin: acknowledge a security alert
 ├── config/
-│   ├── db.php.example           # Non-sensitive configuration template
-│   └── db.php                   # Local DB credentials & API secret (Ignored by Git)
-├── firmware/
-│   └── fyp.ino                  # ESP32 sketch for Wi-Fi polling & LED control
+│   ├── db.php.example           # Template: DB settings + API_SECRET_KEY
+│   ├── db.php                   # Your real settings (NOT committed)
+│   └── security.php             # Shared helpers: sessions, audit logging, RBAC, CSRF
+├── database/
+│   └── schema.sql               # Empty schema + default settings (no users, no logs)
+├── firmware/fyp/
+│   ├── fyp.ino                  # ESP32 sketch
+│   ├── secrets.h.example        # Template: Wi-Fi, server address, API key
+│   └── secrets.h                # Your real values (NOT committed)
 ├── python/
-│   ├── camera_standalone.py     # Offline OpenCV camera diagnostic script
-│   └── traffic_camera.py        # Vision pipeline sending HTTP POST to API
-├── .gitignore                   # Excludes private configs, secrets, & temp caches
-├── index.php                    # Real-time central web dashboard
-├── login.php                    # Authenticated session entry point
-├── logout.php                   # Session teardown & audit logger
-└── README.md                    # Project documentation
+│   ├── traffic_camera.py        # Vision pipeline (POSTs density, serves MJPEG stream)
+│   ├── camera_standalone.py     # Legacy offline diagnostic (older MOG2 method)
+│   ├── camera_config.example.py # Template: API URL + key (+ optional allowed origins)
+│   └── camera_config.py         # Your real values (NOT committed)
+├── tools/
+│   └── create_admin.php         # CLI: create the first Administrator on a fresh database
+├── add_user.php                 # Admin-only user creation
+├── index.php                    # Dashboard
+├── login.php / logout.php       # Authentication
+├── .htaccess                    # Blocks web access to config, firmware, python, database, tools
+└── .gitignore
 ```
 
 ---
 
-## ⚡ Setup & Quick Start Guide
+## ⚡ Setup & Quick Start
 
 ### 1. Prerequisites
-- **Laragon** (Apache + MySQL local server environment).
-- **Python 3.x** with packages: `pip install opencv-python flask requests numpy`.
-- **Arduino IDE** configured with ESP32 board support and `ArduinoJson` library.
+- **Laragon** (Apache + MySQL), project folder at `C:\laragon\www\smart_traffic`
+- **Python 3.x:** `pip install opencv-python flask requests numpy`
+- **Arduino IDE** with ESP32 board support and the `ArduinoJson` library
 
-### 2. Database Setup
-1. Start **Apache** and **MySQL** in Laragon.
-2. Open `http://localhost/phpmyadmin` (or HeidiSQL) and create a database named `smart_traffic`.
-3. Import your project relational schema (`smart_traffic.sql`).
+### 2. Database
+1. Start Apache and MySQL in Laragon.
+2. In HeidiSQL (or phpMyAdmin) run `database/schema.sql`. It creates the `smart_traffic` database and tables.
+3. Create the first Administrator from the Laragon terminal (the password is typed at a prompt):
+   ```cmd
+   php tools\create_admin.php <username>
+   ```
+   Further accounts are added by an Administrator through `add_user.php`.
 
-### 3. Local Credentials Setup
-1. Copy the safe configuration template file:
+### 3. Server config and API key
+1. Copy `config/db.php.example` to `config/db.php`.
+2. Generate a random key and put it in `API_SECRET_KEY` (this is the starting key):
    ```cmd
-   cp config/db.php.example config/db.php
+   php -r "echo bin2hex(random_bytes(24));"
    ```
-2. Configure `config/db.php` with your local database password and shared secret key:
-   ```php
-   define('API_SECRET_KEY', 'Your_Local_Secret_Key_Here');
-   ```
+3. Use the same key in the next two steps. After the first **Rotate API Key** on the dashboard, the database copy becomes the active key: use **Copy Active Key** and update `camera_config.py` and `secrets.h` (re-upload the sketch).
 
-### 4. Running the System
-1. **Start Background Signal Engine:**
-   ```cmd
-   php C:\laragon\www\smart_traffic\api\auto_cycle_runner.php
-   ```
-2. **Launch Web Dashboard:** Open `http://localhost/smart_traffic/index.php` in your browser.
-3. **Run OpenCV Vision Processing:**
-   ```cmd
-   python C:\laragon\www\smart_traffic\python\traffic_camera.py
-   ```
-4. **Flash Hardware Firmware:** Upload `firmware/fyp.ino` to your ESP32 board using Arduino IDE after updating your local server IP address and Wi-Fi network credentials.
+### 4. Vision pipeline
+Copy `python/camera_config.example.py` to `python/camera_config.py` and set `API_KEY`. If you open the dashboard from an address other than `http://localhost`, add it to `ALLOWED_ORIGINS` so the Recalibrate button works.
+
+### 5. ESP32
+In `firmware/fyp/`, copy `secrets.h.example` to `secrets.h` and fill in your Wi-Fi name and password, the PC's IPv4 address (`SERVER_BASE_URL`) and the API key. Upload `fyp.ino`.
+
+### 6. Run
+1. Signal engine (command line only): `php C:\laragon\www\smart_traffic\api\auto_cycle_runner.php`
+2. Dashboard: `http://localhost/smart_traffic/login.php`
+3. Vision: `python C:\laragon\www\smart_traffic\python\traffic_camera.py`
 
 ---
 
-## 🔒 Security Practices
+## 🔒 Security Controls
 
-- Local configuration files containing active database credentials (`config/db.php`) are strictly excluded from Git version control using `.gitignore`.
-- User passwords are stored using salted BCrypt password hashes (`password_hash()`).
-- All machine-to-machine API updates enforce `X-API-KEY` validation; unauthorized calls receive HTTP 403 response codes and generate security audit alerts in `event_logs`.
+| Control | Where | Behaviour |
+|---|---|---|
+| Salted BCrypt passwords | `login.php`, `add_user.php`, `tools/create_admin.php` | `password_hash` / `password_verify`; passwords 10–72 characters |
+| Per-account lockout | `login.php` | Consecutive failures (default 3) lock the account for a cooldown (default 5 minutes). Operators additionally need Administrator approval; Administrators unlock by timer only so they can never be locked out for good. One `[BRUTE_FORCE]` alert per lockout |
+| Session hardening | `config/security.php` | `HttpOnly`, `SameSite=Lax`, strict mode, new session ID after login |
+| Machine authentication | `update_traffic.php`, `get_signals.php`, `get_vision_config.php` | `X-API-KEY` compared in constant time; wrong or missing key gets HTTP 403 and an alert |
+| Role-based access control | every user-facing endpoint | Server-side role check (Operator for signal control, Administrator for governance); refusal is HTTP 401/403 and a `[RBAC_VIOLATION]` alert |
+| API key handling | `get_status.php`, `reveal_api_key.php`, `rotate_api_key.php` | The dashboard receives only a masked hint; the full key is returned on request and audited (`API_KEY_REVEALED`) |
+| Emergency lockout | `emergency_lockout.php`, `maintenance_control.php` | Revokes Operator manual control and forces Automatic Mode; blocked Operator attempts are logged as `OVERRIDE_BLOCKED` |
+| Vision input validation | `update_rois.php`, `traffic_camera.py` | ROI polygons are checked on the server and again on the camera (4 corners, minimum area and thickness); bad data keeps the last good settings |
+| Local-only vision server | `traffic_camera.py` | Listens on `127.0.0.1`; `/reset_bg` is POST-only, origin-checked and rate-limited |
+| Input validation | all API endpoints | Roads, phases and congestion levels are checked against fixed lists |
+| Safety interlock | `maintenance_control.php` | A road cannot be set GREEN/YELLOW while another road is GREEN/YELLOW |
+| XSS protection | `index.php` | Every log and road value is escaped before it is inserted into the page |
+| CSRF | `add_user.php`, JSON endpoints | Form token; JSON endpoints require `Content-Type: application/json` plus `SameSite` cookies |
+| Alert throttling | `config/security.php` | The same alert from the same source is written at most once per minute |
+| Non-repudiable audit log | `event_logs` | Logins, overrides, mode changes, user creation and security alerts |
+| Secrets kept out of Git | `.gitignore`, `*.example` templates | DB config, API key, Wi-Fi password and SQL dumps are not committed |
+| Web access rules | `.htaccess` | Config, firmware, Python, database and tools folders are not served |
+
+### Audit event types
+
+`LOGIN_SUCCESS` · `LOGIN_FAILED` · `LOGIN_PENDING_APPROVAL` · `LOGOUT` · `SIGNAL_OVERRIDE` · `OVERRIDE_BLOCKED` · `MODE_MANUAL` · `MODE_AUTOMATIC` · `USER_MANAGEMENT` · `ACCOUNT_UNLOCKED` · `POLICY_UPDATED` · `API_KEY_ROTATED` · `API_KEY_REVEALED` · `EMERGENCY_LOCKOUT` · `LOCKOUT_RELEASED` · `ROI_CALIBRATED` · `SYSTEM_STARTUP` · `ALERT_ACKNOWLEDGED` · `CRITICAL_SECURITY_ALERT` (details start with `[BRUTE_FORCE]`, `[API_SPOOFING]`, `[API_UNAUTHORIZED]` or `[RBAC_VIOLATION]`)
+
+---
+
+## ⚠️ Known Limitations (prototype)
+
+- Traffic between browser, ESP32 and server uses plain HTTP, so the API key and session cookie can be sniffed on a shared network. Use HTTPS/TLS in any real deployment.
+- Lockout is **per account**, not per IP address. Password spraying (one password tried across many usernames) and guessing against non-existent usernames are logged but not rate-limited. A per-IP limit is future work.
+- Deliberate wrong passwords can lock a real Operator out until an Administrator approves, and the lock message confirms the username exists. An Administrator account recovers by itself after the cooldown, but can be slowed to about one guess per cooldown period.
+- The shared API key lives on the server and on the devices. Rotating it requires updating the ESP32 (`secrets.h`) and the camera (`camera_config.py`) by hand; per-device certificates would be stronger.
+- Sensitive Administrator actions (policy change, key rotation) do not ask for the password again.
+- Vision uses a fixed empty-road baseline, so it needs an empty junction at start-up or recalibration and can drift with lighting changes.
+- The local database account is `root` unless you create the least-privilege account at the end of `database/schema.sql`.

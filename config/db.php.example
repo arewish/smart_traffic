@@ -1,0 +1,31 @@
+<?php
+// config/db.php.example
+// Copy this file to config/db.php and edit it. config/db.php is NOT committed to Git.
+
+// Shared secret for machine-to-machine authentication (X-API-KEY header).
+// Use a long random value. Generate one in the Laragon terminal with:
+//   php -r "echo bin2hex(random_bytes(24));"
+// This is only the starting key. After you rotate it on the dashboard, the database copy is used
+// and camera_config.py / secrets.h must hold the new key.
+define('API_SECRET_KEY', 'change-me-to-a-long-random-string');
+
+$host = '127.0.0.1';
+$db   = 'smart_traffic';
+$user = 'root';          // better: the least-privilege account described at the end of database/schema.sql
+$pass = '';              // set a real password for any account that is not a throw-away local one
+$charset = 'utf8mb4';
+
+$dsn = "mysql:host=$host;dbname=$db;charset=$charset";
+$options = [
+    PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    PDO::ATTR_EMULATE_PREPARES   => false,
+];
+
+try {
+    $pdo = new PDO($dsn, $user, $pass, $options);
+} catch (\PDOException $e) {
+    header('Content-Type: application/json');
+    echo json_encode(["status" => "error", "message" => "Database Connection Failed"]);
+    exit();
+}

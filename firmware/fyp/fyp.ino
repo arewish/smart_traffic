@@ -2,13 +2,19 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 
-// 1. WiFi Configuration
-const char* ssid = "Dasimin74@2.4";        // Change to your Wi-Fi SSID
-const char* password = "19April#1974"; // Change to your Wi-Fi Password
+// Wi-Fi credentials, server address and API key live in secrets.h (NOT committed to Git).
+// Copy secrets.h.example to secrets.h, in the same folder as this sketch, and fill it in.
+#include "secrets.h"
 
-// 2. Server API Endpoint (Replace IP with your computer's local IP address)
-// Type 'ipconfig' in CMD to get your local IPv4 address (e.g., http://192.168.1.50/...)
-const char* serverUrl = "http://192.168.0.8/smart_traffic/api/get_status.php";
+// 1. Server API endpoint: the ESP32 uses the minimal, API-key protected endpoint.
+//    It returns only road name + phase (no audit logs, no usernames).
+const String serverUrl = String(SERVER_BASE_URL) + "/api/get_signals.php";
+
+// 2. Fail-safe: if no valid signal data arrives for this long (Wi-Fi down, server down,
+//    key rejected), the controller stops showing a stale phase and flashes all yellow lights.
+const unsigned long FAILSAFE_TIMEOUT_MS = 10000;
+unsigned long lastGoodResponse = 0;
+bool flashOn = false;
 
 // 3. Pin Definitions (Matching FYP Report Schematic)
 // Road A
@@ -39,8 +45,8 @@ void setup() {
 
   // Connect to Wi-Fi
   Serial.print("Connecting to Wi-Fi: ");
-  Serial.println(ssid);
-  WiFi.begin(ssid, password);
+  Serial.println(WIFI_SSID);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
@@ -50,17 +56,23 @@ void setup() {
   Serial.println("\n✅ Wi-Fi Connected!");
   Serial.print("ESP32 IP Address: ");
   Serial.println(WiFi.localIP());
+
+  lastGoodResponse = millis();
 }
 
 void loop() {
+  bool gotValidData = false;
+
   if (WiFi.status() == WL_CONNECTED) {
     HTTPClient http;
+    http.setTimeout(3000);                 // do not hang forever if the server is unreachable
     http.begin(serverUrl);
+    http.addHeader("X-API-KEY", API_KEY);  // machine-to-machine authentication
     int httpCode = http.GET();
 
     if (httpCode == 200) {
       String payload = http.getString();
-      
+
       // Parse JSON Payload
       StaticJsonDocument<1024> doc;
       DeserializationError error = deserializeJson(doc, payload);
@@ -68,20 +80,37 @@ void loop() {
       if (!error) {
         JsonArray traffic = doc["traffic"];
 
-        for (JsonObject road : traffic) {
-          const char* road_name = road["road_name"];
-          const char* phase = road["current_phase"];
+        if (!traffic.isNull()) {
+          for (JsonObject road : traffic) {
+            const char* road_name = road["road_name"];
+            const char* phase = road["current_phase"];
 
-          updateHardwareLeds(road_name, phase);
+            if (road_name != nullptr && phase != nullptr) {
+              updateHardwareLeds(road_name, phase);
+            }
+          }
+          gotValidData = true;
         }
+      } else {
+        Serial.print("JSON parse error: ");
+        Serial.println(error.c_str());
       }
+    } else if (httpCode == 403) {
+      Serial.println("Server rejected the API key (HTTP 403). Check API_KEY in secrets.h.");
     } else {
       Serial.print("HTTP Error Code: ");
       Serial.println(httpCode);
     }
     http.end();
   } else {
-    Serial.println("Wi-Fi Connection Lost!");
+    Serial.println("Wi-Fi Connection Lost! Reconnecting...");
+    WiFi.reconnect();
+  }
+
+  if (gotValidData) {
+    lastGoodResponse = millis();
+  } else if (millis() - lastGoodResponse > FAILSAFE_TIMEOUT_MS) {
+    flashAllYellow();   // fail-safe mode
   }
 
   delay(1000); // Poll server every 1 second
@@ -92,12 +121,12 @@ void updateHardwareLeds(const char* roadName, const char* phase) {
     digitalWrite(ROAD_A_RED, strcmp(phase, "RED") == 0 ? HIGH : LOW);
     digitalWrite(ROAD_A_YEL, strcmp(phase, "YELLOW") == 0 ? HIGH : LOW);
     digitalWrite(ROAD_A_GRN, strcmp(phase, "GREEN") == 0 ? HIGH : LOW);
-  } 
+  }
   else if (strcmp(roadName, "Road B") == 0) {
     digitalWrite(ROAD_B_RED, strcmp(phase, "RED") == 0 ? HIGH : LOW);
     digitalWrite(ROAD_B_YEL, strcmp(phase, "YELLOW") == 0 ? HIGH : LOW);
     digitalWrite(ROAD_B_GRN, strcmp(phase, "GREEN") == 0 ? HIGH : LOW);
-  } 
+  }
   else if (strcmp(roadName, "Road C") == 0) {
     digitalWrite(ROAD_C_RED, strcmp(phase, "RED") == 0 ? HIGH : LOW);
     digitalWrite(ROAD_C_YEL, strcmp(phase, "YELLOW") == 0 ? HIGH : LOW);
@@ -109,4 +138,15 @@ void turnOffAllLights() {
   digitalWrite(ROAD_A_RED, LOW); digitalWrite(ROAD_A_YEL, LOW); digitalWrite(ROAD_A_GRN, LOW);
   digitalWrite(ROAD_B_RED, LOW); digitalWrite(ROAD_B_YEL, LOW); digitalWrite(ROAD_B_GRN, LOW);
   digitalWrite(ROAD_C_RED, LOW); digitalWrite(ROAD_C_YEL, LOW); digitalWrite(ROAD_C_GRN, LOW);
+}
+
+// Fail-safe: all three yellow lights blink (one change per loop, about 1 s on / 1 s off)
+void flashAllYellow() {
+  turnOffAllLights();
+  flashOn = !flashOn;
+  if (flashOn) {
+    digitalWrite(ROAD_A_YEL, HIGH);
+    digitalWrite(ROAD_B_YEL, HIGH);
+    digitalWrite(ROAD_C_YEL, HIGH);
+  }
 }
